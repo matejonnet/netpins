@@ -400,7 +400,7 @@ std::vector<Switchabe*> createThings(Settings& settings) {
     tailAnimation1->setColor2(RgbColor(0, 0, 70));
     tailAnimation1->setDimm(255);
     tailAnimation1->setTailLength(15);
-    tailAnimation1->setDuration(2000);
+    tailAnimation1->setDuration(10000);
     // tailAnimation1->setRepeat(false); // TODO powerOff
 
     // auto rgbThing2 = allRgbThings[1];

@@ -255,7 +255,7 @@ class TailAnimation: public Animation {
   private:
     void moveRight() { 
         // define a head based on the progress of the animation
-        int headPosition = getProgress() * (line->size() + tailLength);
+        int headPosition = getProgress() * line->size();
         if (!reachedEndCalled && headPosition >= line->size()) {
             if (onHeadReachedEnd) {
                 onHeadReachedEnd();
@@ -276,19 +276,27 @@ class TailAnimation: public Animation {
         // for (int i = 0; i <= effectivetail; i++) {
         // Log.traceln("Head position: %d, Head jump: %d, effective tail: %d, line size: %d", headPosition, headJump, effectivetail, line->size());
         for (int i = 0; i < effectivetail; i++) {
-            if (headPosition - i < 0 || headPosition - i >= line->size()) {
+            if (headPosition - i >= line->size()) {
                 continue;
             }
-            RgbColor color;
-            if (i > tailLength) {
-                color = color2;
-            } else {
-                // blend factor normalized to 0-1
+            if (headPosition - i < 0) {
+                RgbColor color;
                 float blendFactor = (float)i / (float)effectivetail;
                 color = RgbColor::LinearBlend(color1, color2, blendFactor);
+                line->setColor(line->size() + (headPosition - i), color);
+            } else {
+                RgbColor color;
+                if (i > tailLength) {
+                    color = color2;
+                } else {
+                    // blend factor normalized to 0-1
+                    float blendFactor = (float)i / (float)effectivetail;
+                    color = RgbColor::LinearBlend(color1, color2, blendFactor);
+                }
+                line->setColor(headPosition - i, color);
+                // Serial.println(String("Setting color ") + color.R + "-" + color.G + "-" + color.B + ", i: " + i + ", position: " + (headPosition - i));
             }
-            line->setColor(headPosition - i, color);
-            // Serial.println(String("Setting color ") + color.R + "-" + color.G + "-" + color.B + ", i: " + i + ", position: " + (headPosition - i));
+
         }
         // Log.traceln("Loop done.");
         previousHeadPosition = headPosition;
