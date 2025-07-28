@@ -54,18 +54,21 @@ class Animation {
             frameRate(frameRate),
             task(frameRate, aScheduler) {
         task.setOnFrame([this]() {
+            // Log.traceln("Animation frame: %d, remaining frames: %d, progress: %s", frames, remainingFrames, String(getProgress(), 4));
             if (remainingFrames == frames) {
                 onStart();
             }
             if (remainingFrames > 0) {
                 // Log.traceln("Remaining frames: %d, progress: %s", remainingFrames, String(getProgress(), 4));
                 this->animate();
+                // Log.traceln("Animated.");
                 this->remainingFrames--;
             }
             if (remainingFrames == 0) {
                 onEnd();
                 if (this->repeat) {
                     restart();
+                    Log.traceln("Animation restarted.");
                 }
             }
         });
@@ -227,6 +230,7 @@ class TailAnimation: public Animation {
     RgbThing* line;
     RgbColor color1;
     RgbColor color2;
+    uint8_t dimm = 255;
     int tailLength;
     Direction direction;
 
@@ -258,14 +262,19 @@ class TailAnimation: public Animation {
                 reachedEndCalled = true;
             }
         }
-        // Serial.println(String("[") + name + "] New head position: " + headPosition + ", progress: " + getProgress());
+        // Serial.println(String("New head position: ") + headPosition + ", progress: " + getProgress());
         // Serial.println(String("[") + name + "] New head position: " + headPosition);
 
         // draw tail as fade of color1 to color2
         // at hight speeds the head can jump over multiple pixels, calculate the effective tail length, not to leave behind color1 pixels
         int headJump = headPosition - previousHeadPosition;
+        if (headJump < 0) {
+            // Log.traceln("Head jump is negative: %d, previous head position: %d, head position: %d", headJump, previousHeadPosition, headPosition);
+            headJump = 0; // do not allow negative jumps
+        }
         u_int32_t effectivetail = tailLength + headJump;
         // for (int i = 0; i <= effectivetail; i++) {
+        // Log.traceln("Head position: %d, Head jump: %d, effective tail: %d, line size: %d", headPosition, headJump, effectivetail, line->size());
         for (int i = 0; i < effectivetail; i++) {
             if (headPosition - i < 0 || headPosition - i >= line->size()) {
                 continue;
@@ -279,8 +288,9 @@ class TailAnimation: public Animation {
                 color = RgbColor::LinearBlend(color1, color2, blendFactor);
             }
             line->setColor(headPosition - i, color);
-            // Serial.println(String("Setting color ") + color.R + "-" + color.G + "-" + color.B + ", i: " + i + ", blendFactor: " + blendFactor + ", position: " + (headPosition - i));
+            // Serial.println(String("Setting color ") + color.R + "-" + color.G + "-" + color.B + ", i: " + i + ", position: " + (headPosition - i));
         }
+        // Log.traceln("Loop done.");
         previousHeadPosition = headPosition;
     }
 
@@ -311,7 +321,7 @@ class TailAnimation: public Animation {
                 float blendFactor = (float)i / (float)effectivetail;
                 color = RgbColor::LinearBlend(color1, color2, blendFactor);
             }
-            line->setColor(headPosition + i, color);
+            line->setColor(headPosition + i, color, dimm);
         }
         previousHeadPosition = headPosition;
     }
@@ -396,6 +406,10 @@ class TailAnimation: public Animation {
 
     void setTailLength(int tailLength) {
         this->tailLength = tailLength;
+    }
+
+    void setDimm(uint8_t dimm) {
+        this->dimm = dimm;
     }
 };
 

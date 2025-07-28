@@ -304,7 +304,7 @@ std::vector<Switchabe*> createThings(Settings& settings) {
     Log.noticeln("Creating RGB strips ...");
     std::vector<RgbThingGroup*> rgbThingsGroups = createStripThings<NeoGrbFeature, NeoEsp32RmtNWs2812xMethod, RgbThing, RgbThingGroup>(rgbStrips, settings.rgbStrips);
     for (auto& rgbThing : rgbThingsGroups) {
-        dmxListener->addThing(rgbThing);
+        // dmxListener->addThing(rgbThing);
         switchables.push_back(rgbThing);
     }
 
@@ -328,6 +328,32 @@ std::vector<Switchabe*> createThings(Settings& settings) {
         dmxListener->removeThing(led);
         dmxListener->addThing(pwmFade);
     }
+
+  //wave1 = new Wave(&scheduler, rgbThings, 4000);
+  // loop over settings waves and create animations
+
+    std::vector<RgbThing*> allRgbThings;
+    std::map<uint8_t, RgbThing*> rgbThingsGroupsIndex;
+    for (auto& rgbThingsGroup : rgbThingsGroups) {
+        for (auto& rgbThing : rgbThingsGroup->things()) {
+            allRgbThings.push_back(rgbThing);
+            rgbThingsGroupsIndex[allRgbThings.size() - 1] = rgbThing;
+        }
+    }
+
+    for (auto& waveDef : settings.waves) {
+        std::vector<RgbThing*> waveLines;
+        for (auto& sliceIndex : waveDef.sliceIndexes) {
+            waveLines.push_back(allRgbThings[sliceIndex]);
+            // remove the group if at least one of the lines is in the wave
+            dmxListener->removeThing(rgbThingsGroupsIndex[sliceIndex]);
+        }
+        auto wave = new Wave(&scheduler, waveLines, waveDef.maxFadeTime);
+        Serial.println(String("Wave created with ") + waveLines.size() + " lines.");
+        dmxListener->addThing(wave);
+    }
+
+
   // ANIMATIONS
   // auto rgbThing = rgbThings[0]; //TODO make this configurable
   // tailAnimation1 = new TailAnimation(
@@ -361,29 +387,47 @@ std::vector<Switchabe*> createThings(Settings& settings) {
   // });
   // tailAnimation1->restart();
 
-  //wave1 = new Wave(&scheduler, rgbThings, 4000);
-  // loop over settings waves and create animations
+    // Floating castle
+    auto rgbThing1 = allRgbThings[0];
+    // dmxListener->removeThing(rgbThing1);
+    dmxListener->removeThing(rgbThingsGroupsIndex[0]); // TODO fix this
+    tailAnimation1 = new TailAnimation(
+        &scheduler, 
+        rgbThing1, 
+        TailAnimation::Direction::RIGHT,
+        true);
+    tailAnimation1->setColor1(RgbColor(100, 0, 0));
+    tailAnimation1->setColor2(RgbColor(0, 0, 70));
+    tailAnimation1->setDimm(255);
+    tailAnimation1->setTailLength(15);
+    tailAnimation1->setDuration(2000);
+    // tailAnimation1->setRepeat(false); // TODO powerOff
 
-    std::vector<RgbThing*> allRgbThings;
-    std::map<uint8_t, RgbThing*> rgbThingsGroupsIndex;
-    for (auto& rgbThingsGroup : rgbThingsGroups) {
-        for (auto& rgbThing : rgbThingsGroup->things()) {
-            allRgbThings.push_back(rgbThing);
-            rgbThingsGroupsIndex[allRgbThings.size() - 1] = rgbThing;
-        }
-    }
+    // auto rgbThing2 = allRgbThings[1];
+    // tailAnimation2 = new TailAnimation(
+    //     &scheduler, 
+    //     rgbThing2, 
+    //     TailAnimation::Direction::LEFT,
+    //     true);
+    // tailAnimation2->setColor1(RgbColor(0, 0, 70));
+    // tailAnimation2->setColor2(RgbColor(100, 0, 0));
+    // tailAnimation2->setDimm(255);
+    // tailAnimation2->setTailLength(50);
+    // tailAnimation2->setDuration(4000);
 
-    for (auto& waveDef : settings.waves) {
-        std::vector<RgbThing*> waveLines;
-        for (auto& sliceIndex : waveDef.sliceIndexes) {
-            waveLines.push_back(allRgbThings[sliceIndex]);
-            // remove the group if at least one of the lines is in the wave
-            dmxListener->removeThing(rgbThingsGroupsIndex[sliceIndex]);
-        }
-        auto wave = new Wave(&scheduler, waveLines, waveDef.maxFadeTime);
-        Serial.println(String("Wave created with ") + waveLines.size() + " lines.");
-        dmxListener->addThing(wave);
-    }
+  // tailAnimation2->setRepeat(false); // TODO powerOff  
+  // Log.noticeln("Led strips created.");
+  // tailAnimation1->setOnHeadReachedEnd([](){
+  //     tailAnimation2->restart();
+  // });
+  // tailAnimation2->setOnHeadReachedEnd([](){
+  //   tailAnimation1->restart();
+  // });
+  // tailAnimation1->restart();
+
+
+
+
     return switchables;
 };
 
@@ -677,10 +721,11 @@ void setup() {
         return props;
     });
 
-    String hostName = WifiUtils::getHostname(settings.hostname.c_str());
+    // String hostName = WifiUtils::getHostname(settings.hostname.c_str()); //TODO
+    String hostName = "";
     mqttSensorTopicPreffix = String("netpins/") + hostName + "/sensor/";
     mqtt = new MqttUtils(
-        settings.mqtt.server.c_str(),
+        "", //TODO
         settings.mqtt.port,
         settings.mqtt.user.c_str(),
         settings.mqtt.password.c_str(),
@@ -777,8 +822,8 @@ void loop() {
         sensor->read();
     }
 
-    mqtt->tryReconnect();
-    mqtt->loop();
+    // mqtt->tryReconnect();
+    // mqtt->loop();
 
     // idle power off
     auto virtualUptime = uptimeOffset + millis();
