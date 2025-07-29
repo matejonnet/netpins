@@ -353,78 +353,25 @@ std::vector<Switchabe*> createThings(Settings& settings) {
         dmxListener->addThing(wave);
     }
 
-
-  // ANIMATIONS
-  // auto rgbThing = rgbThings[0]; //TODO make this configurable
-  // tailAnimation1 = new TailAnimation(
-  //   &scheduler, 
-  //   rgbThing, 
-  //   TailAnimation::Direction::RIGHT,
-  //   false,
-  //   "Ani-1");
-  // tailAnimation1->setColor1(RgbColor(100, 0, 0));
-  // tailAnimation1->setColor2(RgbColor(0, 0, 70));
-  // tailAnimation1->setTailLength(10);
-  // tailAnimation1->setDuration(4000);
-
-  // tailAnimation2 = new TailAnimation(
-  //   &scheduler, 
-  //   rgbThing, 
-  //   TailAnimation::Direction::RIGHT,
-  //   false, 
-  //   "Ani-2");
-  // tailAnimation2->setColor1(RgbColor(0, 0, 70));
-  // tailAnimation2->setColor2(RgbColor(100, 0, 0));
-  // tailAnimation2->setTailLength(10);
-  // tailAnimation2->setDuration(4000);
-  
-  // Log.noticeln("Led strips created.");
-  // tailAnimation1->setOnHeadReachedEnd([](){
-  //     tailAnimation2->restart();
-  // });
-  // tailAnimation2->setOnHeadReachedEnd([](){
-  //   tailAnimation1->restart();
-  // });
-  // tailAnimation1->restart();
-
-    // Floating castle
+    // ANIMATIONS
+    Log.noticeln("Creating tail animations ...");
+    // TODO create tail animations from settings
+    TailAnimationCfg& taCfg1 = settings.tailAnimations[0];
     auto rgbThing1 = allRgbThings[0];
     // dmxListener->removeThing(rgbThing1);
     dmxListener->removeThing(rgbThingsGroupsIndex[0]); // TODO fix this
     tailAnimation1 = new TailAnimation(
         &scheduler, 
         rgbThing1, 
-        TailAnimation::Direction::RIGHT,
+        taCfg1.direction,
         true);
-    tailAnimation1->setColor1(RgbColor(100, 0, 0));
-    tailAnimation1->setColor2(RgbColor(0, 0, 70));
-    tailAnimation1->setDimm(255);
-    tailAnimation1->setTailLength(15);
-    tailAnimation1->setDuration(10000);
+    tailAnimation1->setColor1(taCfg1.color1);
+    tailAnimation1->setColor2(taCfg1.color2);
+    tailAnimation1->setDimm(taCfg1.dimm);
+    tailAnimation1->setTailLength(taCfg1.tailLength);
+    tailAnimation1->setHeadLength(taCfg1.headLength);
+    tailAnimation1->setDuration(taCfg1.duration);
     // tailAnimation1->setRepeat(false); // TODO powerOff
-
-    // auto rgbThing2 = allRgbThings[1];
-    // tailAnimation2 = new TailAnimation(
-    //     &scheduler, 
-    //     rgbThing2, 
-    //     TailAnimation::Direction::LEFT,
-    //     true);
-    // tailAnimation2->setColor1(RgbColor(0, 0, 70));
-    // tailAnimation2->setColor2(RgbColor(100, 0, 0));
-    // tailAnimation2->setDimm(255);
-    // tailAnimation2->setTailLength(50);
-    // tailAnimation2->setDuration(4000);
-
-  // tailAnimation2->setRepeat(false); // TODO powerOff  
-  // Log.noticeln("Led strips created.");
-  // tailAnimation1->setOnHeadReachedEnd([](){
-  //     tailAnimation2->restart();
-  // });
-  // tailAnimation2->setOnHeadReachedEnd([](){
-  //   tailAnimation1->restart();
-  // });
-  // tailAnimation1->restart();
-
 
 
 

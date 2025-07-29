@@ -232,6 +232,7 @@ class TailAnimation: public Animation {
     RgbColor color2;
     uint8_t dimm = 255;
     int tailLength;
+    int headLength = 0;
     Direction direction;
 
     int previousHeadPosition = 0;
@@ -247,13 +248,12 @@ class TailAnimation: public Animation {
             Direction direction = RIGHT,
             bool repeat = false):
         line(line),
-        tailLength(tailLength),
         direction(direction),
         Animation(aScheduler, repeat) {
     }
 
   private:
-    void moveRight() { 
+    void moveRightPartialDraw() { 
         // define a head based on the progress of the animation
         int headPosition = getProgress() * line->size();
         if (!reachedEndCalled && headPosition >= line->size()) {
@@ -280,6 +280,7 @@ class TailAnimation: public Animation {
                 continue;
             }
             if (headPosition - i < 0) {
+                // tail at the end of the line
                 RgbColor color;
                 float blendFactor = (float)i / (float)effectivetail;
                 color = RgbColor::LinearBlend(color1, color2, blendFactor);
@@ -289,8 +290,14 @@ class TailAnimation: public Animation {
                 if (i > tailLength) {
                     color = color2;
                 } else {
-                    // blend factor normalized to 0-1
-                    float blendFactor = (float)i / (float)effectivetail;
+                    // blend factor normalized to 0-1, 1 is reached after the head length
+                    float blendFactor;
+                    if (i < headLength) {
+                        blendFactor = 1 - (float)i / (float)headLength;
+                    } else {
+                        blendFactor = (float)i / (float)effectivetail;
+                    }
+
                     color = RgbColor::LinearBlend(color1, color2, blendFactor);
                 }
                 line->setColor(headPosition - i, color);
@@ -301,6 +308,49 @@ class TailAnimation: public Animation {
         // Log.traceln("Loop done.");
         previousHeadPosition = headPosition;
     }
+
+    void moveRightDrawAll() { 
+        // define a head based on the progress of the animation
+        int headPosition = getProgress() * line->size();
+        if (!reachedEndCalled && headPosition >= line->size()) {
+            if (onHeadReachedEnd) {
+                onHeadReachedEnd();
+                reachedEndCalled = true;
+            }
+        }
+        // draw tail as fade of color1 to color2
+        // at hight speeds the head can jump over multiple pixels, calculate the effective tail length, not to leave behind color1 pixels
+        for (int i = 0; i < line->size(); i++) {
+            RgbColor color;
+            float blendFactor;
+            if (i >= headPosition) {
+                // tail at the end of the line
+                color = color2;
+            } else {
+                if (i < headLength) {
+                    // head part
+                    blendFactor = 1 - (float)i / (float)headLength;
+                } else if (i >= headPosition - tailLength) {
+                    // tail part
+                    blendFactor = (float)(i - headPosition + tailLength) / (float)(line->size() - headPosition + tailLength);
+                } else {
+                    // middle part
+                    blendFactor = (float)i / (float)headPosition;
+                }
+            }
+
+            if (blendFactor < 0) {
+                blendFactor = 0;
+            } else if (blendFactor > 1) {
+                blendFactor = 1;
+            }
+            color = RgbColor::LinearBlend(color1, color2, blendFactor);
+            // Serial.println(String("Setting color ") + color.R + "-" + color.G + "-" + color.B + ", i: " + i + ", blendFactor: " + blendFactor + ", position: " + i);
+            line->setColor(i, color);
+        }
+        previousHeadPosition = headPosition;
+    }
+
 
     void moveLeft() { 
         // define a head based on the progress of the animation
@@ -393,7 +443,7 @@ class TailAnimation: public Animation {
         }
 
         if (direction == RIGHT) {
-            moveRight();
+            moveRightPartialDraw();
         } else {
             moveLeft();
         }
@@ -413,7 +463,13 @@ class TailAnimation: public Animation {
     }
 
     void setTailLength(int tailLength) {
+        // TODO validate tailLength
         this->tailLength = tailLength;
+    }
+
+    void setHeadLength(int headLength) {
+        // TODO validate headLength
+        this->headLength = headLength;
     }
 
     void setDimm(uint8_t dimm) {

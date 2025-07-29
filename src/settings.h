@@ -5,6 +5,27 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
+static RgbColor parseHexColor(const std::string& hex) {
+    // if string starts with # remove it
+    std::string hexColor = hex;
+    if (hexColor[0] == '#') {
+        hexColor = hexColor.substr(1);
+    }
+    if (hexColor.length() != 6) {
+        throw std::invalid_argument("Hex color must be 6 characters long");
+    }
+    uint8_t r = std::stoi(hexColor.substr(0, 2), nullptr, 16);
+    uint8_t g = std::stoi(hexColor.substr(2, 2), nullptr, 16);
+    uint8_t b = std::stoi(hexColor.substr(4, 2), nullptr, 16);
+    return RgbColor(r, g, b);
+};
+
+static std::string toHexColor(const RgbColor& color) {
+    char buffer[8];
+    snprintf(buffer, sizeof(buffer), "#%02X%02X%02X", color.R, color.G, color.B);
+    return std::string(buffer);
+};
+
 enum DimmerMode {
     none,
     single,
@@ -109,6 +130,59 @@ struct WaveCfg {
         for (auto sliceIndex : w.sliceIndexes) {
             sliceIndexes.add(sliceIndex);
         }
+    }
+};
+
+struct TailAnimationCfg {
+    RgbColor color1;
+    RgbColor color2;
+    std::uint8_t dimm = 255;
+    std::uint16_t duration;
+    std::uint16_t headLength;
+    std::uint16_t tailLength;
+    TailAnimation::Direction direction;
+
+    bool operator==(const TailAnimationCfg& other) const {
+        return color1 == other.color1 &&
+            color2 == other.color2 &&
+            dimm == other.dimm &&
+            duration == other.duration &&
+            headLength == other.headLength &&
+            tailLength == other.tailLength &&
+            direction == other.direction;
+    }
+
+    bool operator!=(const TailAnimationCfg& other) const {
+        return !(*this == other);
+    }
+
+    static TailAnimationCfg deserialize(JsonObject& json) {
+        TailAnimationCfg t;
+        t.color1 = parseHexColor(json["color1"].as<std::string>());
+        t.color2 = parseHexColor(json["color2"].as<std::string>());
+        t.dimm = json["dimm"].as<std::uint8_t>();
+        t.duration = json["duration"].as<std::uint16_t>();
+        t.headLength = json["head_length"].as<std::uint16_t>();
+        t.tailLength = json["tail_length"].as<std::uint16_t>();
+        if (json.containsKey("direction")) {
+            std::string directionStr = json["direction"].as<std::string>();
+            if (directionStr == "left") {
+                t.direction = TailAnimation::LEFT;
+            } else {
+                t.direction = TailAnimation::RIGHT;
+            }
+        }
+        return t;
+    }
+
+    static void serialize(JsonObject& jsonTail, const TailAnimationCfg& t) {
+        jsonTail["color1"] = toHexColor(t.color1);
+        jsonTail["color2"] = toHexColor(t.color2);
+        jsonTail["dimm"] = t.dimm;
+        jsonTail["duration"] = t.duration;
+        jsonTail["head_length"] = t.headLength;
+        jsonTail["tail_length"] = t.tailLength;
+        jsonTail["direction"] = (t.direction == TailAnimation::RIGHT) ? "right" : "left";
     }
 };
 
@@ -382,9 +456,9 @@ struct Settings {
     // stripes that are part of the animation must be excluded from the dmx listener
     std::vector<WaveCfg> waves;
     std::vector<PwmFadeCfg> pwmFades;
-    
-    std::vector<ThingControlCfg> thingControls;
+    std::vector<TailAnimationCfg> tailAnimations;
 
+    std::vector<ThingControlCfg> thingControls;
 
     bool lightsTest;
     std::uint16_t maxIdle; // max idle time in min, 0 means no sleep
@@ -419,6 +493,7 @@ struct Settings {
     
             waves == other.waves &&
             pwmFades == other.pwmFades &&
+            tailAnimations == other.tailAnimations &&
             
             thingControls == other.thingControls;
     }
@@ -516,6 +591,11 @@ struct Settings {
         for (JsonVariant v : pwmFadesArray) {
             JsonObject jsonPwmFade = v.as<JsonObject>();
             s.pwmFades.push_back(PwmFadeCfg::deserialize(jsonPwmFade));
+        }
+        JsonArray tailAnimationsArray = json["tail_animations"].as<JsonArray>();
+        for (JsonVariant v : tailAnimationsArray) {
+            JsonObject jsonTail = v.as<JsonObject>();
+            s.tailAnimations.push_back(TailAnimationCfg::deserialize(jsonTail));
         }
 
         // controls
@@ -625,6 +705,14 @@ struct Settings {
             for (auto pwmFade : this->pwmFades) {
                 JsonObject jsonPwmFade = pwmFades.add<JsonObject>();
                 PwmFadeCfg::serialize(jsonPwmFade, pwmFade);
+            }
+        }
+
+        if (tailAnimations.size() > 0) {
+            JsonArray tailAnimations = json["tail_animations"].to<JsonArray>();
+            for (auto tailAnimation : this->tailAnimations) {
+                JsonObject jsonTail = tailAnimations.add<JsonObject>();
+                TailAnimationCfg::serialize(jsonTail, tailAnimation);
             }
         }
 
