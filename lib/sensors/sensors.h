@@ -126,7 +126,9 @@ class DigitalReadSensor : public SensorBase<boolean> {
         }
 
         boolean doRead() {
-            return setValue(digitalRead(getPin()) == HIGH);
+            auto digitalReadValue = digitalRead(getPin());
+            // Log.traceln("Digital read sensor %d value: %d", getPin(), digitalReadValue);
+            return setValue(digitalReadValue == HIGH);
         }
 };
 

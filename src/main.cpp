@@ -234,6 +234,18 @@ void initNeoStipTask() {
         0);                          /* pin task to core core_id */
 }
 
+
+DigitalReadSensor* getDigitalReadSensor(int pin) {
+    if (digitalReadSensors.find(pin) != digitalReadSensors.end()) { // if map is accesssed with missing key, it causes a crash at some later point. No idea why?.
+        auto dReadSensor = digitalReadSensors[pin];
+        Log.noticeln("Found digital sensor at pin %d.", pin);
+        return dReadSensor;
+    } else {
+        Log.traceln("Digital sensor at pin %d not found.", pin);
+        return nullptr;
+    }
+}
+
 TailAnimation* tailAnimation1; // TODO make this configurable or pluggable
 TailAnimation* tailAnimation2;
 
@@ -275,6 +287,9 @@ std::vector<ThingGroupType*> createStripThings(
     }
     return groups;
 };
+
+bool isMovementDetected = false;
+uint32_t tailAnimation1Duration = 10000;
 
 std::vector<Switchabe*> createThings(Settings& settings) {
     std::vector<Switchabe*> switchables;
@@ -356,24 +371,28 @@ std::vector<Switchabe*> createThings(Settings& settings) {
     // ANIMATIONS
     Log.noticeln("Creating tail animations ...");
     // TODO create tail animations from settings
-    TailAnimationCfg& taCfg1 = settings.tailAnimations[0];
-    auto rgbThing1 = allRgbThings[0];
-    // dmxListener->removeThing(rgbThing1);
-    dmxListener->removeThing(rgbThingsGroupsIndex[0]); // TODO fix this
-    tailAnimation1 = new TailAnimation(
-        &scheduler, 
-        rgbThing1, 
-        taCfg1.direction,
-        true);
-    tailAnimation1->setColor1(taCfg1.color1);
-    tailAnimation1->setColor2(taCfg1.color2);
-    tailAnimation1->setDimm(taCfg1.dimm);
-    tailAnimation1->setTailLength(taCfg1.tailLength);
-    tailAnimation1->setHeadLength(taCfg1.headLength);
-    tailAnimation1->setDuration(taCfg1.duration);
-    // tailAnimation1->setRepeat(false); // TODO powerOff
-
-
+    if (settings.tailAnimations.size() > 0 && allRgbThings.size() > 0) {
+        TailAnimationCfg& taCfg1 = settings.tailAnimations[0];
+        auto rgbThing1 = allRgbThings[0];
+        // dmxListener->removeThing(rgbThing1);
+        dmxListener->removeThing(rgbThingsGroupsIndex[0]); // TODO fix this
+        tailAnimation1 = new TailAnimation(
+            &scheduler, 
+            rgbThing1, 
+            taCfg1.direction,
+            true);
+        tailAnimation1->setColor1(taCfg1.color1);
+        tailAnimation1->setColor2(taCfg1.color2);
+        tailAnimation1->setDimm(taCfg1.dimm);
+        tailAnimation1->setTailLength(taCfg1.tailLength);
+        tailAnimation1->setHeadLength(taCfg1.headLength);
+        tailAnimation1->setDuration(taCfg1.duration);
+        // Initialize the global duration variable
+        tailAnimation1Duration = taCfg1.duration;
+        // tailAnimation1->setRepeat(false); // TODO powerOff
+    } else {
+        Log.warningln("No tail animations or RGB things available, skipping tail animation setup.");
+    }
 
     return switchables;
 };
@@ -420,17 +439,6 @@ void beforeWiFiReboot() {
     preferences.putULong("reboot-wifi", millis() + uptimeOffset);
     preferences.end();
 };
-
-DigitalReadSensor* getDigitalReadSensor(int pin) {
-    if (digitalReadSensors.find(pin) != digitalReadSensors.end()) { // if map is accesssed with missing key, it causes a crash at some later point. No idea why?.
-        auto dReadSensor = digitalReadSensors[pin];
-        Log.noticeln("Found digital sensor at pin %d.", pin);
-        return dReadSensor;
-    } else {
-        Log.traceln("Digital sensor at pin %d not found.", pin);
-        return nullptr;
-    }
-}
 
 AnalogReadSensor* getAnalogReadSensor(int pin) {
     if (analogReadSensors.find(pin) != analogReadSensors.end()) { // if map is accesssed with missing key, it causes a crash at some later point. No idea why?.
@@ -491,12 +499,16 @@ void setup() {
     }
 
     // TODO validate input configs
-    if (settingsManager->getSettings().wifiSsid.empty() || settingsManager->getSettings().wifiSsid == "null") { // TODO make sure string literal "null" is not stored
+    if (settingsManager != nullptr && (settingsManager->getSettings().wifiSsid.empty() || settingsManager->getSettings().wifiSsid == "null")) { // TODO make sure string literal "null" is not stored
         Log.noticeln("Empty settings, setting defaults ...");
         settingsManager->setDefaults();
         settingsManager->save();
         dmxSettingsManager->setDefaults();
         dmxSettingsManager->save();
+    }
+    if (settingsManager == nullptr) {
+        Log.errorln("Settings manager is null!");
+        return;
     }
     Settings settings = settingsManager->getSettings();
     Serial.println(String("Loaded settings: ") + settings.asJson().c_str());
@@ -523,19 +535,33 @@ void setup() {
     for (auto& touch : settings.touchSensors) {
         auto touchSensor = new TouchSensor(touch.pin, 200, touch.threshold);
         uint8_t pin = touch.pin;
-        touchSensor->addOnChangeListener([pin](bool touched) {
-            String topic = mqttSensorTopicPreffix + pin;
-            mqtt->publish(topic.c_str(), touched ? "1" : "0");
-        });
+        if (mqtt != nullptr) {
+            touchSensor->addOnChangeListener([pin](bool touched) {
+                String topic = mqttSensorTopicPreffix + pin;
+                mqtt->publish(topic.c_str(), touched ? "1" : "0");
+            });
+        }
         touchSensors.push_back(touchSensor);
     }
 
     Log.noticeln("Creating digital read sensors ...");
     for (auto& dreadCfg : settings.digitalReadSensors) {
         auto digitalReadSensor = new DigitalReadSensor(dreadCfg.pin, dreadCfg.readMs, INPUT_PULLUP);
-        digitalReadSensor->addOnChangeListener([dreadCfg](bool value) {
-            String topic = mqttSensorTopicPreffix + dreadCfg.pin;
-            mqtt->publish(topic.c_str(), value ? "1" : "0");
+        if (mqtt != nullptr) {
+            digitalReadSensor->addOnChangeListener([dreadCfg](bool value) {
+                String topic = mqttSensorTopicPreffix + dreadCfg.pin;
+                mqtt->publish(topic.c_str(), value ? "1" : "0");
+            });
+        }
+
+        digitalReadSensor->addOnChangeListener([](bool value) {
+            if (value) {
+                Log.traceln("Movement detected.");
+                isMovementDetected = true;
+            } else {
+                Log.traceln("Movement stopped.");
+                isMovementDetected = false;
+            }
         });
         Log.traceln("Digital read sensor %d created.", dreadCfg.pin);
         digitalReadSensors[dreadCfg.pin] = digitalReadSensor;
@@ -547,8 +573,10 @@ void setup() {
         // TODO add optional filters to the listener: trashold, move average, etc.
         analogReadSensor->addOnChangeListener([areadCfg](uint16_t value) {
             // Log.traceln("Analog read sensor mqtt listener %d value: %d", areadCfg.pin, value);
-            String topic = mqttSensorTopicPreffix + areadCfg.pin;
-            mqtt->publish(topic.c_str(), String(value).c_str());
+            if (mqtt != nullptr) {
+                String topic = mqttSensorTopicPreffix + areadCfg.pin;
+                mqtt->publish(topic.c_str(), String(value).c_str());
+            }
         });
         Log.traceln("Analog read sensor created. Pin: %d, readMs: %d", areadCfg.pin, areadCfg.readMs);
         analogReadSensors[areadCfg.pin] = analogReadSensor;
@@ -725,12 +753,37 @@ uint32_t minFreeHeap = UINT32_MAX;
 uint32_t minFreePsram = UINT32_MAX;
 
 unsigned long lastDmxCommit = 0;
+
+
+unsigned long tailAnimation1LastUpdate = millis();
+
 void loop() {
     unsigned long loopStartTime = micros();
 
     scheduler.execute(); // scheduler should be before commitNeoStip because tasks usually prepare the data
 
     FactoryReset::getInstance().resetCounter();
+
+    // icrease speed when moving
+    if (tailAnimation1 != nullptr && millis () - tailAnimation1LastUpdate > 500) {
+        if (isMovementDetected) {
+            tailAnimation1Duration -= 100;
+            if (tailAnimation1Duration < 1000) {
+                tailAnimation1Duration = 1000;
+            }
+        } else {
+            tailAnimation1Duration += 300;
+            if (settingsManager != nullptr && settingsManager->getSettings().tailAnimations.size() > 0) {
+                auto setDuration = settingsManager->getSettings().tailAnimations[0].duration;
+                if (tailAnimation1Duration > setDuration) {
+                    tailAnimation1Duration = setDuration;
+                }
+            }
+        }
+        tailAnimation1->setDuration(tailAnimation1Duration);
+        Log.traceln("Updated tail animation duration to: %d ms", tailAnimation1Duration);
+        tailAnimation1LastUpdate = millis();
+    }
 
     /*
     30ms = 30fps
@@ -769,7 +822,7 @@ void loop() {
         sensor->read();
     }
 
-    // mqtt->tryReconnect();
+    // mqtt->tryReconnect(); // TODO
     // mqtt->loop();
 
     // idle power off
