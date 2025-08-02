@@ -387,8 +387,14 @@ std::vector<Switchabe*> createThings(Settings& settings) {
         tailAnimation1->setTailLength(taCfg1.tailLength);
         tailAnimation1->setHeadLength(taCfg1.headLength);
         tailAnimation1->setDuration(taCfg1.duration);
-        // Initialize the global duration variable
         tailAnimation1Duration = taCfg1.duration;
+        Log.noticeln("Tail animation 1 created with color1: %s, color2: %s, dimm: %d, tail length: %d, head length: %d, duration: %d ms.",
+            toHexColor(taCfg1.color1).c_str(),
+            toHexColor(taCfg1.color2).c_str(),
+            taCfg1.dimm,
+            taCfg1.tailLength,
+            taCfg1.headLength,
+            taCfg1.duration);
         // tailAnimation1->setRepeat(false); // TODO powerOff
     } else {
         Log.warningln("No tail animations or RGB things available, skipping tail animation setup.");
@@ -499,16 +505,12 @@ void setup() {
     }
 
     // TODO validate input configs
-    if (settingsManager != nullptr && (settingsManager->getSettings().wifiSsid.empty() || settingsManager->getSettings().wifiSsid == "null")) { // TODO make sure string literal "null" is not stored
+    if (settingsManager->getSettings().wifiSsid.empty() || settingsManager->getSettings().wifiSsid == "null") { // TODO make sure string literal "null" is not stored
         Log.noticeln("Empty settings, setting defaults ...");
         settingsManager->setDefaults();
         settingsManager->save();
         dmxSettingsManager->setDefaults();
         dmxSettingsManager->save();
-    }
-    if (settingsManager == nullptr) {
-        Log.errorln("Settings manager is null!");
-        return;
     }
     Settings settings = settingsManager->getSettings();
     Serial.println(String("Loaded settings: ") + settings.asJson().c_str());
@@ -535,7 +537,7 @@ void setup() {
     for (auto& touch : settings.touchSensors) {
         auto touchSensor = new TouchSensor(touch.pin, 200, touch.threshold);
         uint8_t pin = touch.pin;
-        if (mqtt != nullptr) {
+        if (mqtt != nullptr) { //TODO remove this
             touchSensor->addOnChangeListener([pin](bool touched) {
                 String topic = mqttSensorTopicPreffix + pin;
                 mqtt->publish(topic.c_str(), touched ? "1" : "0");
@@ -547,7 +549,7 @@ void setup() {
     Log.noticeln("Creating digital read sensors ...");
     for (auto& dreadCfg : settings.digitalReadSensors) {
         auto digitalReadSensor = new DigitalReadSensor(dreadCfg.pin, dreadCfg.readMs, INPUT_PULLUP);
-        if (mqtt != nullptr) {
+        if (mqtt != nullptr) { //TODO remove this
             digitalReadSensor->addOnChangeListener([dreadCfg](bool value) {
                 String topic = mqttSensorTopicPreffix + dreadCfg.pin;
                 mqtt->publish(topic.c_str(), value ? "1" : "0");
@@ -573,7 +575,7 @@ void setup() {
         // TODO add optional filters to the listener: trashold, move average, etc.
         analogReadSensor->addOnChangeListener([areadCfg](uint16_t value) {
             // Log.traceln("Analog read sensor mqtt listener %d value: %d", areadCfg.pin, value);
-            if (mqtt != nullptr) {
+            if (mqtt != nullptr) { //TODO remove this
                 String topic = mqttSensorTopicPreffix + areadCfg.pin;
                 mqtt->publish(topic.c_str(), String(value).c_str());
             }
@@ -772,7 +774,7 @@ void loop() {
                 tailAnimation1Duration = 1000;
             }
         } else {
-            tailAnimation1Duration += 300;
+            tailAnimation1Duration += 500;
             if (settingsManager != nullptr && settingsManager->getSettings().tailAnimations.size() > 0) {
                 auto setDuration = settingsManager->getSettings().tailAnimations[0].duration;
                 if (tailAnimation1Duration > setDuration) {
@@ -780,9 +782,13 @@ void loop() {
                 }
             }
         }
-        tailAnimation1->setDuration(tailAnimation1Duration);
-        Log.traceln("Updated tail animation duration to: %d ms", tailAnimation1Duration);
-        tailAnimation1LastUpdate = millis();
+        if (tailAnimation1->getDuration() != tailAnimation1Duration) {
+            Log.traceln("Updating tail animation duration to: %d ms ...", tailAnimation1Duration);
+            float currentProgress = tailAnimation1->getProgress();
+            tailAnimation1->setDuration(tailAnimation1Duration);
+            tailAnimation1->restart(currentProgress);
+            tailAnimation1LastUpdate = millis();
+        }
     }
 
     /*

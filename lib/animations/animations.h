@@ -109,6 +109,11 @@ class Animation {
 
     void setDuration(unsigned int duration) {
         frames = duration * frameRate / 1000; // store total iterations, function is returning remaining iterations
+        // restart(getProgress());
+    }
+
+    unsigned int getDuration() {
+        return frames * 1000 / frameRate; // return duration in ms
     }
 
     bool isRunning() {
@@ -309,7 +314,9 @@ class TailAnimation: public Animation {
         previousHeadPosition = headPosition;
     }
 
-    void moveRightDrawAll() { 
+    // TODO more robust solution, might be easier to support sped changes
+    void moveRightDrawAll() {
+        
         // define a head based on the progress of the animation
         int headPosition = getProgress() * line->size();
         if (!reachedEndCalled && headPosition >= line->size()) {
@@ -324,7 +331,6 @@ class TailAnimation: public Animation {
             RgbColor color;
             float blendFactor;
             if (i >= headPosition) {
-                // tail at the end of the line
                 color = color2;
             } else {
                 if (i < headLength) {
@@ -352,7 +358,7 @@ class TailAnimation: public Animation {
     }
 
 
-    void moveLeft() { 
+    void moveLeftPartialDraw() { // TODO test this
         // define a head based on the progress of the animation
         int headPosition = (1 - getProgress()) * (line->size() + tailLength);
         if (!reachedEndCalled && headPosition <= 0) {
@@ -366,20 +372,38 @@ class TailAnimation: public Animation {
         // draw tail as fade of color1 to color2
         // at hight speeds the head can jump over multiple pixels, calculate the effective tail length, not to leave behind color1 pixels
         int headJump = headPosition - previousHeadPosition;
+        if (headJump < 0) {
+            // Log.traceln("Head jump is negative: %d, previous head position: %d, head position: %d", headJump, previousHeadPosition, headPosition);
+            headJump = 0; // do not allow negative jumps
+        }
         u_int32_t effectivetail = tailLength + headJump;
         for (int i = 0; i < effectivetail; i++) {
-            if (headPosition + i < 0 || headPosition + i >= line->size()) {
+            if (headPosition - i >= line->size()) {
                 continue;
             }
-            RgbColor color;
-            if (i > tailLength) {
-                color = color2;
-            } else {
-                // blend factor normalized to 0-1
+            if (headPosition - i < 0) {
+                // tail at the end of the line
+                RgbColor color;
                 float blendFactor = (float)i / (float)effectivetail;
                 color = RgbColor::LinearBlend(color1, color2, blendFactor);
+                line->setColor(line->size() + (headPosition - i), color);
+            } else {
+                RgbColor color;
+                if (i > tailLength) {
+                    color = color2;
+                } else {
+                    // blend factor normalized to 0-1, 1 is reached after the head length
+                    float blendFactor;
+                    if (i < headLength) {
+                        blendFactor = 1 - (float)i / (float)headLength;
+                    } else {
+                        blendFactor = (float)i / (float)effectivetail;
+                    }
+
+                    color = RgbColor::LinearBlend(color1, color2, blendFactor);
+                }
+                line->setColor(headPosition + i, color, dimm);
             }
-            line->setColor(headPosition + i, color, dimm);
         }
         previousHeadPosition = headPosition;
     }
@@ -445,7 +469,7 @@ class TailAnimation: public Animation {
         if (direction == RIGHT) {
             moveRightPartialDraw();
         } else {
-            moveLeft();
+            moveLeftPartialDraw();
         }
         // fadeRight();
     }
