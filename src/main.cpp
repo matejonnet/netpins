@@ -248,6 +248,7 @@ DigitalReadSensor* getDigitalReadSensor(int pin) {
 
 TailAnimation* tailAnimation1; // TODO make this configurable or pluggable
 TailAnimation* tailAnimation2;
+RgbThing* rgbSlice2 = nullptr;
 
 template<typename Feature, typename Method, class ThingType, class ThingGroupType>
 std::vector<ThingGroupType*> createStripThings(
@@ -290,6 +291,8 @@ std::vector<ThingGroupType*> createStripThings(
 
 bool isMovementDetected = false;
 uint32_t tailAnimation1Duration = 10000;
+uint32_t tailAnimation2Duration = 10000;
+std::vector<RgbColor> animationColors;
 
 std::vector<Switchabe*> createThings(Settings& settings) {
     std::vector<Switchabe*> switchables;
@@ -396,8 +399,44 @@ std::vector<Switchabe*> createThings(Settings& settings) {
             taCfg1.headLength,
             taCfg1.duration);
         // tailAnimation1->setRepeat(false); // TODO powerOff
+
+        if (allRgbThings.size() > 1) {
+            rgbSlice2 = allRgbThings[1];
+            dmxListener->removeThing(rgbThingsGroupsIndex[1]); // TODO fix this
+            animationColors = taCfg1.colors;
+            if (animationColors.size() < 1) {
+                animationColors.push_back(taCfg1.color1);
+                animationColors.push_back(taCfg1.color2);
+            }
+        }
     } else {
         Log.warningln("No tail animations or RGB things available, skipping tail animation setup.");
+    }
+    if (settings.tailAnimations.size() > 1 && allRgbThings.size() > 1) {
+        TailAnimationCfg& taCfg2 = settings.tailAnimations[1];
+        auto rgbThing2 = allRgbThings[1];
+        dmxListener->removeThing(rgbThingsGroupsIndex[1]); // TODO fix this
+        tailAnimation2 = new TailAnimation(
+            &scheduler,
+            rgbThing2,
+            taCfg2.direction,
+            true);
+        tailAnimation2->setColor1(taCfg2.color1);
+        tailAnimation2->setColor2(taCfg2.color2);
+        tailAnimation2->setDimm(taCfg2.dimm);
+        tailAnimation2->setTailLength(taCfg2.tailLength);
+        tailAnimation2->setHeadLength(taCfg2.headLength);
+        tailAnimation2->setDuration(taCfg2.duration);
+        tailAnimation2Duration = taCfg2.duration;
+        Log.noticeln("Tail animation 2 created with color1: %s, color2: %s, dimm: %d, tail length: %d, head length: %d, duration: %d ms.",
+            toHexColor(taCfg2.color1).c_str(),
+            toHexColor(taCfg2.color2).c_str(),
+            taCfg2.dimm,
+            taCfg2.tailLength,
+            taCfg2.headLength,
+            taCfg2.duration);
+    } else {
+        Log.noticeln("No tail animation 2 or RGB thing 2 available, skipping tail animation setup.");
     }
 
     return switchables;
@@ -558,14 +597,14 @@ void setup() {
 
         digitalReadSensor->addOnChangeListener([](bool value) {
             if (value) {
-                Log.traceln("Movement detected.");
+                Log.noticeln("Movement detected.");
                 isMovementDetected = true;
             } else {
-                Log.traceln("Movement stopped.");
+                Log.noticeln("Movement stopped.");
                 isMovementDetected = false;
             }
         });
-        Log.traceln("Digital read sensor %d created.", dreadCfg.pin);
+        Log.noticeln("Digital read sensor %d created.", dreadCfg.pin);
         digitalReadSensors[dreadCfg.pin] = digitalReadSensor;
     }
 
@@ -758,6 +797,8 @@ unsigned long lastDmxCommit = 0;
 
 
 unsigned long tailAnimation1LastUpdate = millis();
+unsigned long animation2LastUpdate = millis();
+unsigned long animation2TurnedOn = millis();
 
 void loop() {
     unsigned long loopStartTime = micros();
@@ -789,7 +830,55 @@ void loop() {
                 tailAnimation1LastUpdate = millis();
             }
         }
+
+        if (rgbSlice2 != nullptr) {
+            if (millis() - animation2TurnedOn > tailAnimationCfg.minDuration / 2) {
+                if (tailAnimation1->getDuration() == tailAnimationCfg.minDuration) {
+                    Log.traceln("Tail animation 1 is at minimum speed.");
+                    // rgbSlice2->setColor(RgbColor(50,0,0)); // TODO make this configurable
+                    // loop over animation colors
+                    if (animationColors.size() > 0) {
+                        auto colorIndex = (millis() / 1000) % animationColors.size();
+                        Log.traceln("Setting animation 2 color to: %s", toHexColor(animationColors[colorIndex]).c_str());
+                        rgbSlice2->setColor(animationColors[colorIndex]);
+                        animation2TurnedOn = millis();
+                    }
+                } else {
+                    rgbSlice2->setColor(RgbColor(0,0,0));
+                }
+                animation2LastUpdate = millis();
+            }
+            // just blink animation2
+            if (millis() - animation2TurnedOn > 100) {
+                rgbSlice2->setColor(RgbColor(0,0,0));
+            }
+        }
     }
+    // if (settingsManager->getSettings().tailAnimations.size() > 1) {
+    //     auto tailAnimationCfg = settingsManager->getSettings().tailAnimations[1];
+    //     if (tailAnimation2 != nullptr && millis () - tailAnimation2LastUpdate > 500) {
+    //         if (isMovementDetected) {
+    //             tailAnimation2Duration -= tailAnimationCfg.speedUpStep;
+    //             if (tailAnimation2Duration < tailAnimationCfg.minDuration) {
+    //                 tailAnimation2Duration = tailAnimationCfg.minDuration;
+    //             }
+    //         } else {
+    //             tailAnimation2Duration += tailAnimationCfg.speedDownStep;
+    //             if (tailAnimation2Duration > tailAnimationCfg.duration) {
+    //                 tailAnimation2Duration = tailAnimationCfg.duration;
+    //             }
+    //         }
+    //         if (tailAnimation2->getDuration() != tailAnimation2Duration) {
+    //             Log.traceln("Updating tail animation 2 duration to: %d ms ...", tailAnimation2Duration);
+    //             float currentProgress = tailAnimation2->getProgress();
+    //             tailAnimation2->setDuration(tailAnimation2Duration);
+    //             tailAnimation2->restart(currentProgress);
+    //             tailAnimation2LastUpdate = millis();
+    //         }
+    //     }
+    // }
+
+
 
     /*
     30ms = 30fps

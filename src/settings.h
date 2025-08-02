@@ -144,6 +144,7 @@ struct TailAnimationCfg {
     std::uint16_t speedUpStep = 100; // ms, how much to speed up the animation when moving
     std::uint16_t speedDownStep = 500; // ms, how much to slow down the animation when not moving
     std::uint16_t minDuration = 1000; // ms, minimum duration of the animation
+    std::vector<RgbColor> colors;
 
     bool operator==(const TailAnimationCfg& other) const {
         return color1 == other.color1 &&
@@ -155,7 +156,8 @@ struct TailAnimationCfg {
             direction == other.direction &&
             speedUpStep == other.speedUpStep &&
             speedDownStep == other.speedDownStep &&
-            minDuration == other.minDuration;
+            minDuration == other.minDuration &&
+            colors == other.colors;
     }
 
     bool operator!=(const TailAnimationCfg& other) const {
@@ -187,6 +189,13 @@ struct TailAnimationCfg {
         if (json.containsKey("min_duration")) {
             t.minDuration = json["min_duration"].as<std::uint16_t>();
         }
+        if (json.containsKey("colors")) {
+            JsonArray colorsArray = json["colors"].as<JsonArray>();
+            for (JsonVariant v : colorsArray) {
+                auto colorStr = v.as<std::string>();
+                t.colors.push_back(parseHexColor(colorStr));
+            }
+        }
         return t;
     }
 
@@ -201,6 +210,10 @@ struct TailAnimationCfg {
         jsonTail["speed_up_step"] = t.speedUpStep;
         jsonTail["speed_down_step"] = t.speedDownStep;
         jsonTail["min_duration"] = t.minDuration;
+        JsonArray colors = jsonTail["colors"].to<JsonArray>();
+        for (const auto& color : t.colors) {
+            colors.add(toHexColor(color));
+        }
     }
 };
 
