@@ -767,27 +767,27 @@ void loop() {
     FactoryReset::getInstance().resetCounter();
 
     // icrease speed when moving
-    if (tailAnimation1 != nullptr && millis () - tailAnimation1LastUpdate > 500) {
-        if (isMovementDetected) {
-            tailAnimation1Duration -= 100;
-            if (tailAnimation1Duration < 1000) {
-                tailAnimation1Duration = 1000;
-            }
-        } else {
-            tailAnimation1Duration += 500;
-            if (settingsManager != nullptr && settingsManager->getSettings().tailAnimations.size() > 0) {
-                auto setDuration = settingsManager->getSettings().tailAnimations[0].duration;
-                if (tailAnimation1Duration > setDuration) {
-                    tailAnimation1Duration = setDuration;
+    if (settingsManager->getSettings().tailAnimations.size() > 0) {
+        auto tailAnimationCfg = settingsManager->getSettings().tailAnimations[0];
+        if (tailAnimation1 != nullptr && millis () - tailAnimation1LastUpdate > 500) {
+            if (isMovementDetected) {
+                tailAnimation1Duration -= tailAnimationCfg.speedUpStep;
+                if (tailAnimation1Duration < tailAnimationCfg.minDuration) {
+                    tailAnimation1Duration = tailAnimationCfg.minDuration;
+                }
+            } else {
+                tailAnimation1Duration += tailAnimationCfg.speedDownStep;
+                if (tailAnimation1Duration > tailAnimationCfg.duration) {
+                    tailAnimation1Duration = tailAnimationCfg.duration;
                 }
             }
-        }
-        if (tailAnimation1->getDuration() != tailAnimation1Duration) {
-            Log.traceln("Updating tail animation duration to: %d ms ...", tailAnimation1Duration);
-            float currentProgress = tailAnimation1->getProgress();
-            tailAnimation1->setDuration(tailAnimation1Duration);
-            tailAnimation1->restart(currentProgress);
-            tailAnimation1LastUpdate = millis();
+            if (tailAnimation1->getDuration() != tailAnimation1Duration) {
+                Log.traceln("Updating tail animation duration to: %d ms ...", tailAnimation1Duration);
+                float currentProgress = tailAnimation1->getProgress();
+                tailAnimation1->setDuration(tailAnimation1Duration);
+                tailAnimation1->restart(currentProgress);
+                tailAnimation1LastUpdate = millis();
+            }
         }
     }
 

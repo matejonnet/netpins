@@ -137,10 +137,13 @@ struct TailAnimationCfg {
     RgbColor color1;
     RgbColor color2;
     std::uint8_t dimm = 255;
-    std::uint16_t duration;
+    std::uint16_t duration = 10000; // ms, duration of the animation
     std::uint16_t headLength;
     std::uint16_t tailLength;
     TailAnimation::Direction direction;
+    std::uint16_t speedUpStep = 100; // ms, how much to speed up the animation when moving
+    std::uint16_t speedDownStep = 500; // ms, how much to slow down the animation when not moving
+    std::uint16_t minDuration = 1000; // ms, minimum duration of the animation
 
     bool operator==(const TailAnimationCfg& other) const {
         return color1 == other.color1 &&
@@ -149,7 +152,10 @@ struct TailAnimationCfg {
             duration == other.duration &&
             headLength == other.headLength &&
             tailLength == other.tailLength &&
-            direction == other.direction;
+            direction == other.direction &&
+            speedUpStep == other.speedUpStep &&
+            speedDownStep == other.speedDownStep &&
+            minDuration == other.minDuration;
     }
 
     bool operator!=(const TailAnimationCfg& other) const {
@@ -172,6 +178,15 @@ struct TailAnimationCfg {
                 t.direction = TailAnimation::RIGHT;
             }
         }
+        if (json.containsKey("speed_up_step")) {
+            t.speedUpStep = json["speed_up_step"].as<std::uint16_t>();
+        }
+        if (json.containsKey("speed_down_step")) {
+            t.speedDownStep = json["speed_down_step"].as<std::uint16_t>();
+        }
+        if (json.containsKey("min_duration")) {
+            t.minDuration = json["min_duration"].as<std::uint16_t>();
+        }
         return t;
     }
 
@@ -183,6 +198,9 @@ struct TailAnimationCfg {
         jsonTail["head_length"] = t.headLength;
         jsonTail["tail_length"] = t.tailLength;
         jsonTail["direction"] = (t.direction == TailAnimation::RIGHT) ? "right" : "left";
+        jsonTail["speed_up_step"] = t.speedUpStep;
+        jsonTail["speed_down_step"] = t.speedDownStep;
+        jsonTail["min_duration"] = t.minDuration;
     }
 };
 
