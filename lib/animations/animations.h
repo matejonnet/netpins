@@ -240,7 +240,7 @@ class TailAnimation: public Animation {
     int headLength = 0;
     Direction direction;
 
-    int previousHeadPosition = 0;
+    int previousHeadPosition;
     bool reachedEndCalled = false;
 
     // callback function called when head Reached End
@@ -255,157 +255,56 @@ class TailAnimation: public Animation {
         line(line),
         direction(direction),
         Animation(aScheduler, repeat) {
+            if (direction == RIGHT) {
+                previousHeadPosition = 0;
+            } else {
+                previousHeadPosition = line->size() - 1;
+            }
     }
 
   private:
-    void moveRightPartialDraw() { 
-        // define a head based on the progress of the animation
-        int headPosition = getProgress() * line->size();
-        if (!reachedEndCalled && headPosition >= line->size()) {
+    void moveRight() {
+        int headPosition = (int)(getProgress() * line->size());
+        if (!reachedEndCalled && getProgress() >= 1.0f) {
             if (onHeadReachedEnd) {
                 onHeadReachedEnd();
                 reachedEndCalled = true;
             }
         }
-        // Serial.println(String("New head position: ") + headPosition + ", progress: " + getProgress());
-        // Serial.println(String("[") + name + "] New head position: " + headPosition);
 
-        // draw tail as fade of color1 to color2
-        // at hight speeds the head can jump over multiple pixels, calculate the effective tail length, not to leave behind color1 pixels
-        int headJump = headPosition - previousHeadPosition;
-        if (headJump < 0) {
-            // Log.traceln("Head jump is negative: %d, previous head position: %d, head position: %d", headJump, previousHeadPosition, headPosition);
-            headJump = 0; // do not allow negative jumps
-        }
-        u_int32_t effectivetail = tailLength + headJump;
-        // for (int i = 0; i <= effectivetail; i++) {
-        // Log.traceln("Head position: %d, Head jump: %d, effective tail: %d, line size: %d", headPosition, headJump, effectivetail, line->size());
-        for (int i = 0; i < effectivetail; i++) {
-            if (headPosition - i >= line->size()) {
-                continue;
-            }
-            if (headPosition - i < 0) {
-                // tail at the end of the line
-                RgbColor color;
-                float blendFactor = (float)i / (float)effectivetail;
-                color = RgbColor::LinearBlend(color1, color2, blendFactor);
-                line->setColor(line->size() + (headPosition - i), color);
-            } else {
-                RgbColor color;
-                if (i > tailLength) {
-                    color = color2;
-                } else {
-                    // blend factor normalized to 0-1, 1 is reached after the head length
-                    float blendFactor;
-                    if (i < headLength) {
-                        blendFactor = 1 - (float)i / (float)headLength;
-                    } else {
-                        blendFactor = (float)i / (float)effectivetail;
-                    }
-
-                    color = RgbColor::LinearBlend(color1, color2, blendFactor);
-                }
-                line->setColor(headPosition - i, color);
-                // Serial.println(String("Setting color ") + color.R + "-" + color.G + "-" + color.B + ", i: " + i + ", position: " + (headPosition - i));
-            }
-
-        }
-        // Log.traceln("Loop done.");
-        previousHeadPosition = headPosition;
-    }
-
-    // TODO more robust solution, might be easier to support sped changes
-    void moveRightDrawAll() {
-        
-        // define a head based on the progress of the animation
-        int headPosition = getProgress() * line->size();
-        if (!reachedEndCalled && headPosition >= line->size()) {
-            if (onHeadReachedEnd) {
-                onHeadReachedEnd();
-                reachedEndCalled = true;
-            }
-        }
-        // draw tail as fade of color1 to color2
-        // at hight speeds the head can jump over multiple pixels, calculate the effective tail length, not to leave behind color1 pixels
         for (int i = 0; i < line->size(); i++) {
-            RgbColor color;
-            float blendFactor;
-            if (i >= headPosition) {
-                color = color2;
-            } else {
-                if (i < headLength) {
-                    // head part
-                    blendFactor = 1 - (float)i / (float)headLength;
-                } else if (i >= headPosition - tailLength) {
-                    // tail part
-                    blendFactor = (float)(i - headPosition + tailLength) / (float)(line->size() - headPosition + tailLength);
-                } else {
-                    // middle part
-                    blendFactor = (float)i / (float)headPosition;
-                }
-            }
-
-            if (blendFactor < 0) {
-                blendFactor = 0;
-            } else if (blendFactor > 1) {
-                blendFactor = 1;
-            }
-            color = RgbColor::LinearBlend(color1, color2, blendFactor);
-            // Serial.println(String("Setting color ") + color.R + "-" + color.G + "-" + color.B + ", i: " + i + ", blendFactor: " + blendFactor + ", position: " + i);
-            line->setColor(i, color);
+            line->setColor(i, color2, dimm);
         }
-        previousHeadPosition = headPosition;
+
+        for (int i = 0; i <= tailLength; i++) {
+            float blendFactor = (float)i / (float)tailLength;
+            RgbColor color = RgbColor::LinearBlend(color1, color2, blendFactor);
+            
+            int pixelPos = (headPosition - i + line->size()) % line->size(); // Handle circular wrap
+            line->setColor(pixelPos, color, dimm);
+        }
     }
 
-
-    void moveLeftPartialDraw() { // TODO test this
-        // define a head based on the progress of the animation
-        int headPosition = (1 - getProgress()) * (line->size() + tailLength);
-        if (!reachedEndCalled && headPosition <= 0) {
+    void moveLeft() {
+        int headPosition = (1 - getProgress()) * line->size();
+        if (!reachedEndCalled && getProgress() >= 1.0f) {
             if (onHeadReachedEnd) {
                 onHeadReachedEnd();
                 reachedEndCalled = true;
             }
         }
-        // Serial.println(String("[") + name + "] New head position: " + headPosition + ", progress: " + getProgress());
 
-        // draw tail as fade of color1 to color2
-        // at hight speeds the head can jump over multiple pixels, calculate the effective tail length, not to leave behind color1 pixels
-        int headJump = headPosition - previousHeadPosition;
-        if (headJump < 0) {
-            // Log.traceln("Head jump is negative: %d, previous head position: %d, head position: %d", headJump, previousHeadPosition, headPosition);
-            headJump = 0; // do not allow negative jumps
+        for (int i = 0; i < line->size(); i++) {
+            line->setColor(i, color2, dimm);
         }
-        u_int32_t effectivetail = tailLength + headJump;
-        for (int i = 0; i < effectivetail; i++) {
-            if (headPosition - i >= line->size()) {
-                continue;
-            }
-            if (headPosition - i < 0) {
-                // tail at the end of the line
-                RgbColor color;
-                float blendFactor = (float)i / (float)effectivetail;
-                color = RgbColor::LinearBlend(color1, color2, blendFactor);
-                line->setColor(line->size() + (headPosition - i), color);
-            } else {
-                RgbColor color;
-                if (i > tailLength) {
-                    color = color2;
-                } else {
-                    // blend factor normalized to 0-1, 1 is reached after the head length
-                    float blendFactor;
-                    if (i < headLength) {
-                        blendFactor = 1 - (float)i / (float)headLength;
-                    } else {
-                        blendFactor = (float)i / (float)effectivetail;
-                    }
 
-                    color = RgbColor::LinearBlend(color1, color2, blendFactor);
-                }
-                line->setColor(headPosition + i, color, dimm);
-            }
+        for (int i = 0; i <= tailLength; i++) {
+            float blendFactor = (float)i / (float)tailLength;
+            RgbColor color = RgbColor::LinearBlend(color1, color2, blendFactor);
+            
+            int pixelPos = (headPosition + i + line->size()) % line->size(); // Handle circular wrap
+            line->setColor(pixelPos, color, dimm);
         }
-        previousHeadPosition = headPosition;
     }
 
     void fadeRight() { 
@@ -453,7 +352,7 @@ class TailAnimation: public Animation {
                 color = RgbColor::LinearBlend(color1, color2, blendFactor);
                 // Serial.println(String("[") + name + "] Setting color " + color.R + "-" + color.G + "-" + color.B + ", i: " + i + ", blendFactor: " + blendFactor + ", position: " + (headPosition - i));
             }
-            line->setColor(headPosition - i, color);
+            line->setColor(headPosition - i, color, dimm);
         }
         previousHeadPosition = headPosition;
     }
@@ -467,9 +366,9 @@ class TailAnimation: public Animation {
         }
 
         if (direction == RIGHT) {
-            moveRightPartialDraw();
+            moveRight();
         } else {
-            moveLeftPartialDraw();
+            moveLeft();
         }
         // fadeRight();
     }
